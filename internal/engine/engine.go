@@ -1,5 +1,5 @@
-// Package engine is the backup-engine boundary. v0.1 records copies by hand.
-// A later Kopia implementation satisfies Interface without changing the catalog.
+// Package engine is the backup-engine boundary. The Kopia implementation
+// shells out to a pinned kopia binary.
 package engine
 
 import (
@@ -8,15 +8,19 @@ import (
 	"time"
 )
 
-// ErrNotImplemented is returned until a real engine is wired up.
-var ErrNotImplemented = errors.New("backup engine is not implemented in v0.1")
+// ErrNotImplemented is returned for engines that are named but not built.
+var ErrNotImplemented = errors.New("backup engine is not implemented")
 
 // DatasetRef is the catalog information an engine needs to snapshot a path.
 type DatasetRef struct {
-	ID       string
-	Name     string
-	DeviceID string
-	Path     string
+	ID             string
+	Name           string
+	DeviceID       string
+	Path           string
+	RepositoryPath string
+	Password       string
+	ConfigFile     string
+	CacheDir       string
 }
 
 // Snapshot is an engine result. It is not a catalog copy until the caller records one.
@@ -24,10 +28,14 @@ type Snapshot struct {
 	ID        string
 	Engine    string
 	CreatedAt time.Time
+	Files     int64
+	Bytes     int64
 }
 
-// Interface snapshots and, later, verifies a dataset.
+// Interface snapshots, verifies, and restores a dataset.
 type Interface interface {
 	Name() string
 	Snapshot(ctx context.Context, ds DatasetRef) (Snapshot, error)
+	Verify(ctx context.Context, ds DatasetRef, snapshotID string) error
+	Restore(ctx context.Context, ds DatasetRef, snapshotID, target string) error
 }

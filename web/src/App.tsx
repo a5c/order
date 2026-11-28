@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Meta } from "./api";
 import { AgentsPage } from "./Agents";
 import { DatasetsPage } from "./Datasets";
+import { RepositoriesPage } from "./Repositories";
 import { DeviceDetail, DeviceForm, DeviceList } from "./Devices";
 import { Overview } from "./Overview";
 import { SettingsPage } from "./Settings";
@@ -13,6 +14,7 @@ type Route =
   | { page: "device"; id: string }
   | { page: "device-edit"; id: string }
   | { page: "datasets" }
+  | { page: "repositories" }
   | { page: "agents" }
   | { page: "settings" };
 
@@ -24,6 +26,7 @@ function parseHash(): Route {
   if (parts[0] === "devices" && parts[1]) return { page: "device", id: parts[1] };
   if (parts[0] === "devices") return { page: "devices" };
   if (parts[0] === "datasets") return { page: "datasets" };
+  if (parts[0] === "repositories") return { page: "repositories" };
   if (parts[0] === "agents") return { page: "agents" };
   if (parts[0] === "settings") return { page: "settings" };
   return { page: "overview" };
@@ -80,6 +83,7 @@ export function App() {
         <a className={route.page === "overview" ? "active" : ""} href="#/">Overview</a>
         <a className={route.page.startsWith("device") ? "active" : ""} href="#/devices">Devices</a>
         <a className={route.page === "datasets" ? "active" : ""} href="#/datasets">Datasets</a>
+        <a className={route.page === "repositories" ? "active" : ""} href="#/repositories">Repositories</a>
         <a className={route.page === "agents" ? "active" : ""} href="#/agents">Agents</a>
         <a className={route.page === "settings" ? "active" : ""} href="#/settings">Settings</a>
         <span className="spacer" />
@@ -93,6 +97,7 @@ export function App() {
         {route.page === "device-edit" && <DeviceForm id={route.id} />}
         {route.page === "device" && <DeviceDetail id={route.id} destructive={meta.destructive_operations_enabled} />}
         {route.page === "datasets" && <DatasetsPage destructive={meta.destructive_operations_enabled} />}
+        {route.page === "repositories" && <RepositoriesPage />}
         {route.page === "agents" && <AgentsPage />}
         {route.page === "settings" && <SettingsPage meta={meta} onChange={boot} />}
       </main>

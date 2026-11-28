@@ -74,11 +74,10 @@ PC". Choose More info, then Run anyway.
 
 7. Open Datasets. Record a path and any copies you already have
    (backup, cloud, cold-drive, archive). The page grades 3-2-1
-   coverage. This version does not run backups. The Kopia hook
-   answers "not implemented".
+   coverage. Real Kopia backups are step 9.
 
-8. Self-backup, from another prompt while orderd is running or after
-   you stop it. Put a passphrase of at least 12 characters in a file:
+8. Self-backup of the controller, from another prompt while orderd is
+   running or after you stop it. Put a passphrase of at least 12 characters in a file:
 
      orderd.exe self-backup --output C:\Order\order-backup.age --passphrase-file C:\Order\backup-pass.txt
 
@@ -95,8 +94,34 @@ PC". Choose More info, then Run anyway.
    It generates a new TLS certificate. The admin password and the age
    vault come back with the database.
 
-Deletes stay off until Settings enables "destructive operations".
-That switch does not weaken login.
+9. Backups use Kopia 0.23.1. kopia.exe must sit next to order-agent.exe
+   (it is included in the zip), or be on PATH, or be passed with
+   order-agent.exe run --kopia C:\path\to\kopia.exe
+
+   In the dashboard, open Repositories. Name the repository, set the
+   folder (a local disk, an external drive, or a UNC path such as
+   \\nas\backups\order), and choose a password of at least 10 characters.
+   The password is stored in the age vault.
+
+   Open Datasets. Create a dataset whose path is a folder on this PC,
+   choose the repository, and click Back up now. The agent must be
+   running (order-agent.exe run). The job moves from queued to running,
+   showing files and bytes, then succeeded or failed. The log is on the
+   dataset card. A successful backup adds a backup copy and can change
+   the 3-2-1 grade.
+
+   Verify checks that snapshot with Kopia. Restore asks for an empty
+   folder. A folder that already contains files is refused, whether or
+   not destructive operations are enabled. Restoring never overwrites
+   existing data.
+
+   Optional: set a daily backup time (HH:MM, controller local time) and
+   save the target. One automatic backup is queued per day when the
+   agent is running.
+
+10. Deletes stay off until Settings enables "destructive operations".
+   That switch does not weaken login. Restore into a non-empty folder
+   stays blocked even when the switch is on.
 
 Secrets such as a policy number can be stored as secret://name
 instead of plain text:

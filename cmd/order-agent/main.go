@@ -25,9 +25,10 @@ import (
 )
 
 type agentConfig struct {
-	Server   string `json:"server"`
-	Token    string `json:"token"`
-	Insecure bool   `json:"insecure"`
+	Server    string `json:"server"`
+	Token     string `json:"token"`
+	Insecure  bool   `json:"insecure"`
+	KopiaPath string `json:"kopia_path,omitempty"`
 }
 
 func main() {
@@ -112,6 +113,7 @@ func runLoop(args []string) error {
 	dataDir := fs.String("data-dir", "", "agent data directory")
 	interval := fs.Duration("interval", 60*time.Second, "time between reports")
 	once := fs.Bool("once", false, "send one report and exit")
+	kopiaBin := fs.String("kopia", "", "path to kopia or kopia.exe (default: next to this program, then PATH)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -126,24 +128,39 @@ func runLoop(args []string) error {
 	if *interval < 5*time.Second {
 		*interval = 5 * time.Second
 	}
+	if *kopiaBin != "" {
+		cfg.KopiaPath = *kopiaBin
+		if err := saveConfig(dir, cfg); err != nil {
+			return err
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := reportOnce(ctx, cfg); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "reported telemetry")
+	if err := tryJob(ctx, cfg, dir); err != nil {
+		fmt.Fprintln(os.Stderr, "job:", err.Error())
+	}
 	if *once {
 		return nil
 	}
-	tick := time.NewTicker(*interval)
-	defer tick.Stop()
+	tele := time.NewTicker(*interval)
+	jobs := time.NewTicker(5 * time.Second)
+	defer tele.Stop()
+	defer jobs.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-tick.C:
+		case <-tele.C:
 			if err := reportOnce(ctx, cfg); err != nil {
 				fmt.Fprintln(os.Stderr, "report:", err.Error())
+			}
+		case <-jobs.C:
+			if err := tryJob(ctx, cfg, dir); err != nil {
+				fmt.Fprintln(os.Stderr, "job:", err.Error())
 			}
 		}
 	}

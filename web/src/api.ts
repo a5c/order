@@ -82,8 +82,42 @@ export type Dataset = {
   device_id: string;
   path: string;
   importance: string;
+  repository_id: string;
+  backup_time: string;
   created_at: string;
   updated_at: string;
+};
+
+export type Repository = {
+  id: string;
+  name: string;
+  engine: string;
+  kind: string;
+  path: string;
+  password_ref: string;
+};
+
+export type Snapshot = {
+  id: string;
+  engine_snapshot_id: string;
+  file_count: number;
+  size_bytes: number;
+  verified_at?: string;
+  created_at: string;
+  source_path: string;
+};
+
+export type Job = {
+  id: string;
+  kind: string;
+  status: string;
+  progress_files: number;
+  progress_bytes: number;
+  error?: string;
+  log?: string;
+  result_snapshot_id?: string;
+  created_at: string;
+  finished_at?: string;
 };
 
 export type Copy = {
@@ -104,7 +138,13 @@ export type Grade = {
   summary: string;
 };
 
-export type DatasetView = { dataset: Dataset; copies: Copy[]; grade: Grade };
+export type DatasetView = {
+  dataset: Dataset;
+  copies: Copy[];
+  grade: Grade;
+  snapshots: Snapshot[];
+  jobs: Job[];
+};
 
 export type Meta = {
   version: string;

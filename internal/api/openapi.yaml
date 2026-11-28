@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Order API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     REST API for the Order homelab controller. Browser sessions use the
     `order_session` cookie. Mutating cookie-authenticated requests must send
@@ -201,10 +201,10 @@ paths:
       - $ref: "#/components/parameters/ID"
     post:
       tags: [datasets]
-      summary: Reserved for the Kopia engine
+      summary: Queue a Kopia backup. Same as /backup.
       responses:
-        "501":
-          description: Not implemented in v0.1
+        "202":
+          description: Job queued or already active
   /api/v1/copies/{id}:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -360,6 +360,118 @@ paths:
       responses:
         "200":
           description: Value
+  /api/v1/repositories:
+    get:
+      tags: [datasets]
+      summary: List Kopia filesystem repositories. Passwords are not returned.
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [datasets]
+      summary: Save a filesystem repository and store its password in the age vault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, path, password]
+              properties:
+                name: {type: string}
+                path: {type: string, description: "Local folder, external drive, or UNC path visible to the agent"}
+                password: {type: string}
+      responses:
+        "201":
+          description: Created
+  /api/v1/datasets/{id}/backup:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [datasets]
+      summary: Queue a Kopia backup for the agent that owns the dataset
+      responses:
+        "202":
+          description: Job queued or already active
+        "400":
+          description: Dataset has no repository
+  /api/v1/datasets/{id}/verify:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [datasets]
+      summary: Queue a Kopia snapshot verify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                snapshot_id: {type: string, description: "Kopia snapshot id. Defaults to the newest."}
+      responses:
+        "202":
+          description: Job queued
+  /api/v1/datasets/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [datasets]
+      summary: Queue a restore into an empty folder. A non-empty target is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [restore_path]
+              properties:
+                snapshot_id: {type: string}
+                restore_path: {type: string}
+      responses:
+        "202":
+          description: Job queued
+  /api/v1/jobs/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [datasets]
+      summary: Job status, progress, and log
+      responses:
+        "200":
+          description: OK
+  /api/v1/agent/jobs/claim:
+    post:
+      tags: [agents]
+      summary: Claim the next queued job for this agent's device
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Job plus repository password for this claim only
+        "204":
+          description: Nothing queued
+  /api/v1/agent/jobs/{id}/progress:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [agents]
+      summary: Heartbeat. Extends the lease and appends a log chunk.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Recorded
+  /api/v1/agent/jobs/{id}/complete:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [agents]
+      summary: Mark a job succeeded or failed
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Updated job
 components:
   securitySchemes:
     cookieAuth:

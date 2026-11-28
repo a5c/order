@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type DatasetView, type Device } from "./api";
+import { api, bytes, type DatasetView, type Device, type Repository } from "./api";
 
 function gradeClass(code: string): string {
   if (code === "3-2-1") return "label green";
@@ -8,9 +8,17 @@ function gradeClass(code: string): string {
   return "label red";
 }
 
+function jobClass(status: string): string {
+  if (status === "succeeded") return "label green";
+  if (status === "failed") return "label red";
+  if (status === "running") return "label blue";
+  return "label yellow";
+}
+
 export function DatasetsPage({ destructive }: { destructive: boolean }) {
   const [views, setViews] = useState<DatasetView[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [repos, setRepos] = useState<Repository[]>([]);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [deviceID, setDeviceID] = useState("");
@@ -18,17 +26,25 @@ export function DatasetsPage({ destructive }: { destructive: boolean }) {
   const [importance, setImportance] = useState("normal");
 
   async function load() {
-    const [d, s] = await Promise.all([
+    const [d, s, r] = await Promise.all([
       api<{ devices: Device[] }>("/api/v1/devices"),
       api<{ datasets: DatasetView[] }>("/api/v1/datasets"),
+      api<{ repositories: Repository[] }>("/api/v1/repositories"),
     ]);
     setDevices(d.devices);
     setViews(s.datasets);
-    if (!deviceID && d.devices[0]) setDeviceID(d.devices[0].id);
+    setRepos(r.repositories);
+    setDeviceID((prev) => prev || d.devices[0]?.id || "");
   }
 
   useEffect(() => {
-    load().catch((err: Error) => setError(err.message));
+    let stop = false;
+    const tick = () => {
+      load().catch((err: Error) => { if (!stop) setError(err.message); });
+    };
+    tick();
+    const t = setInterval(tick, 3000);
+    return () => { stop = true; clearInterval(t); };
   }, []);
 
   async function create(e: FormEvent) {
@@ -47,7 +63,7 @@ export function DatasetsPage({ destructive }: { destructive: boolean }) {
   return (
     <>
       <h1>Datasets</h1>
-      <p className="muted">A dataset is the live copy. Record every other copy you know about. The grade is the 3-2-1 rule: 3 copies, 2 media, 1 offsite. Cloud, cold-drive, and archive count as offsite. Backup counts as another medium on site. Nothing here starts a backup; Kopia comes later.</p>
+      <p className="muted">A dataset is a folder on an enrolled device. Point it at a repository, then Back up now. The agent runs Kopia. Cloud, cold-drive, and archive copies still count as offsite. A successful backup records a backup copy; a successful verify sets its last-verified date.</p>
       {error && <div className="msg negative">{error}</div>}
       <form className="segment" onSubmit={create}>
         <h2>Define a dataset</h2>
@@ -69,22 +85,57 @@ export function DatasetsPage({ destructive }: { destructive: boolean }) {
         <div className="actions"><button className="btn primary" type="submit">Save dataset</button></div>
       </form>
       {views.map((v) => (
-        <DatasetCard key={v.dataset.id} view={v} destructive={destructive} onChange={load} onError={setError} />
+        <DatasetCard key={v.dataset.id} view={v} repos={repos} destructive={destructive} onChange={load} onError={setError} />
       ))}
       {views.length === 0 && <div className="segment"><p className="muted">No datasets yet.</p></div>}
     </>
   );
 }
 
-function DatasetCard({ view, destructive, onChange, onError }: {
+function DatasetCard({ view, repos, destructive, onChange, onError }: {
   view: DatasetView;
+  repos: Repository[];
   destructive: boolean;
   onChange: () => Promise<void>;
   onError: (msg: string) => void;
 }) {
+  const [repoID, setRepoID] = useState(view.dataset.repository_id || "");
+  const [when, setWhen] = useState(view.dataset.backup_time || "");
   const [kind, setKind] = useState("backup");
   const [location, setLocation] = useState("");
   const [verified, setVerified] = useState("");
+  const [target, setTarget] = useState("");
+  const job = view.jobs?.[0];
+
+  useEffect(() => {
+    setRepoID(view.dataset.repository_id || "");
+    setWhen(view.dataset.backup_time || "");
+  }, [view.dataset.repository_id, view.dataset.backup_time]);
+
+  async function saveTarget(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api(`/api/v1/datasets/${view.dataset.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...view.dataset, repository_id: repoID, backup_time: when }),
+      });
+      await onChange();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "save failed");
+    }
+  }
+
+  async function act(path: string, body?: object) {
+    try {
+      await api(`/api/v1/datasets/${view.dataset.id}/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      await onChange();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "request failed");
+    }
+  }
 
   async function addCopy(e: FormEvent) {
     e.preventDefault();
@@ -126,8 +177,64 @@ function DatasetCard({ view, destructive, onChange, onError }: {
         <h2>{view.dataset.name}</h2>
         <span className={gradeClass(view.grade.code)}>{view.grade.label}</span>
         <span className="label">{view.dataset.importance}</span>
+        {job && <span className={jobClass(job.status)}>{job.kind} {job.status}</span>}
       </div>
       <p className="muted">{view.dataset.path}<br />{view.grade.summary}</p>
+      <form onSubmit={saveTarget} className="grid">
+        <label className="field">Repository
+          <select value={repoID} onChange={(e) => setRepoID(e.target.value)}>
+            <option value="">None</option>
+            {repos.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+        <label className="field">Daily backup time
+          <span className="hint">Local time on the controller. Leave empty for manual only.</span>
+          <input type="time" value={when} onChange={(e) => setWhen(e.target.value)} />
+        </label>
+        <div className="actions">
+          <button className="btn" type="submit">Save target</button>
+          <button className="btn primary" type="button" onClick={() => act("backup")}>Back up now</button>
+        </div>
+      </form>
+      {job && (
+        <div>
+          {job.kind === "backup" && <p className="muted">{job.progress_files || 0} files hashed, {bytes(job.progress_bytes || 0)} uploaded</p>}
+          {job.error && <div className="msg negative">{job.error}</div>}
+          {job.log && <pre className="log">{job.log}</pre>}
+        </div>
+      )}
+      <h2>Recovery points</h2>
+      {(view.snapshots || []).length === 0 && <p className="muted">No snapshots yet.</p>}
+      {(view.snapshots || []).length > 0 && (
+        <table>
+          <thead><tr><th>When</th><th>Files</th><th>Size</th><th>Verified</th><th></th></tr></thead>
+          <tbody>
+            {view.snapshots.map((sn) => (
+              <tr key={sn.id}>
+                <td>{sn.created_at.replace("T", " ").slice(0, 19)}</td>
+                <td>{sn.file_count}</td>
+                <td>{bytes(sn.size_bytes)}</td>
+                <td>{sn.verified_at ? sn.verified_at.slice(0, 10) : "—"}</td>
+                <td><button className="btn link" type="button" onClick={() => act("verify", { snapshot_id: sn.engine_snapshot_id })}>Verify</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {(view.snapshots || []).length > 0 && (
+        <form className="grid" onSubmit={(e) => {
+          e.preventDefault();
+          const id = view.snapshots[0].engine_snapshot_id;
+          act("restore", { snapshot_id: id, restore_path: target });
+        }}>
+          <label className="field span2">Restore newest snapshot to an empty folder
+            <span className="hint">A folder that already has files is refused.</span>
+            <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="D:\Restore\photos" required />
+          </label>
+          <div className="actions"><button className="btn" type="submit">Restore</button></div>
+        </form>
+      )}
+      <h2>Recorded copies</h2>
       <table>
         <thead><tr><th>Kind</th><th>Location</th><th>Last verified</th><th></th></tr></thead>
         <tbody>

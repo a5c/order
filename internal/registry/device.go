@@ -60,7 +60,9 @@ type Device struct {
 	Warnings           []Warning    `json:"warnings,omitempty"`
 }
 
-// Dataset is a path whose copies we track. Backup execution is later.
+// Dataset is a path whose copies we track. RepositoryID selects the Kopia
+// filesystem repository used by Back up now. BackupTime is a local HH:MM
+// daily schedule, or empty for manual only.
 type Dataset struct {
 	ID                 string    `json:"id"`
 	OriginControllerID string    `json:"origin_controller_id,omitempty"`
@@ -68,6 +70,8 @@ type Dataset struct {
 	DeviceID           string    `json:"device_id"`
 	Path               string    `json:"path"`
 	Importance         string    `json:"importance"`
+	RepositoryID       string    `json:"repository_id"`
+	BackupTime         string    `json:"backup_time"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
 }
@@ -238,6 +242,14 @@ func ValidateDataset(d *Dataset) error {
 	}
 	if !importance[d.Importance] {
 		return invalid("importance must be critical, high, normal, or low")
+	}
+	d.RepositoryID = strings.TrimSpace(d.RepositoryID)
+	if utf8.RuneCountInString(d.RepositoryID) > 64 {
+		return invalid("repository id is too long")
+	}
+	d.BackupTime = strings.TrimSpace(d.BackupTime)
+	if d.BackupTime != "" && !regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`).MatchString(d.BackupTime) {
+		return invalid("backup time must be HH:MM in 24-hour form")
 	}
 	return nil
 }
