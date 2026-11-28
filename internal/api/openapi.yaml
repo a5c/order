@@ -1,0 +1,448 @@
+openapi: 3.0.3
+info:
+  title: Order API
+  version: 0.1.0
+  description: |
+    REST API for the Order homelab controller. Browser sessions use the
+    `order_session` cookie. Mutating cookie-authenticated requests must send
+    `X-Order-Client: dashboard`. Agents use `Authorization: Bearer` after
+    enrollment. Destructive deletes are rejected unless an admin has turned
+    `destructive_operations_enabled` on. There is no authentication bypass.
+servers:
+  - url: /
+tags:
+  - name: meta
+  - name: auth
+  - name: devices
+  - name: datasets
+  - name: agents
+  - name: settings
+paths:
+  /api/v1/health:
+    get:
+      tags: [meta]
+      summary: Liveness and schema health
+      responses:
+        "200":
+          description: OK
+  /api/v1/meta:
+    get:
+      tags: [meta]
+      summary: Controller identity and whether first-run setup is required
+      responses:
+        "200":
+          description: OK
+  /api/v1/openapi.yaml:
+    get:
+      tags: [meta]
+      summary: This document
+      responses:
+        "200":
+          description: OpenAPI YAML
+  /api/v1/setup:
+    post:
+      tags: [auth]
+      summary: Create the first admin and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: Created
+        "409":
+          description: An admin already exists
+  /api/v1/login:
+    post:
+      tags: [auth]
+      summary: Start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Bad credentials
+  /api/v1/logout:
+    post:
+      tags: [auth]
+      summary: End the current session
+      responses:
+        "204":
+          description: No content
+  /api/v1/me:
+    get:
+      tags: [auth]
+      summary: Current admin
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: No session
+  /api/v1/devices:
+    get:
+      tags: [devices]
+      summary: List devices, including warranty and insurance warnings
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [devices]
+      summary: Create a device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Device"
+      responses:
+        "201":
+          description: Created
+  /api/v1/devices/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [devices]
+      summary: Device, linked agent, and latest telemetry
+      responses:
+        "200":
+          description: OK
+    put:
+      tags: [devices]
+      summary: Replace editable device fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Device"
+      responses:
+        "200":
+          description: OK
+    delete:
+      tags: [devices]
+      summary: Delete a device with no datasets
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          description: Destructive operations are disabled
+  /api/v1/datasets:
+    get:
+      tags: [datasets]
+      summary: List datasets with copies and 3-2-1 grades
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [datasets]
+      summary: Create a dataset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Dataset"
+      responses:
+        "201":
+          description: Created
+  /api/v1/datasets/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [datasets]
+      summary: One dataset with copies and grade
+      responses:
+        "200":
+          description: OK
+    put:
+      tags: [datasets]
+      summary: Update a dataset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Dataset"
+      responses:
+        "200":
+          description: OK
+    delete:
+      tags: [datasets]
+      summary: Delete a dataset and its recorded copies
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          description: Destructive operations are disabled
+  /api/v1/datasets/{id}/copies:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [datasets]
+      summary: Record a copy of a dataset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Copy"
+      responses:
+        "201":
+          description: Created
+  /api/v1/datasets/{id}/snapshot:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [datasets]
+      summary: Reserved for the Kopia engine
+      responses:
+        "501":
+          description: Not implemented in v0.1
+  /api/v1/copies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [datasets]
+      summary: Update a recorded copy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Copy"
+      responses:
+        "200":
+          description: OK
+    delete:
+      tags: [datasets]
+      summary: Delete a recorded copy
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          description: Destructive operations are disabled
+  /api/v1/enrollment-tokens:
+    post:
+      tags: [agents]
+      summary: Mint a single-use enrollment token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                ttl_hours:
+                  type: integer
+      responses:
+        "201":
+          description: Token plaintext is returned once
+  /api/v1/agents:
+    get:
+      tags: [agents]
+      summary: List enrolled agents
+      responses:
+        "200":
+          description: OK
+  /api/v1/agent/enroll:
+    post:
+      tags: [agents]
+      summary: Exchange an enrollment token for an agent credential
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                hostname:
+                  type: string
+      responses:
+        "201":
+          description: Agent credential
+        "401":
+          description: Token invalid, used, or expired
+  /api/v1/agent/report:
+    post:
+      tags: [agents]
+      summary: Submit a telemetry report
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Telemetry"
+      responses:
+        "204":
+          description: Stored
+        "401":
+          description: Bad agent credential
+  /api/v1/settings:
+    get:
+      tags: [settings]
+      summary: Controller settings that are safe to display
+      responses:
+        "200":
+          description: OK
+    put:
+      tags: [settings]
+      summary: Update the destructive-operations switch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                destructive_operations_enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: OK
+  /api/v1/secrets:
+    get:
+      tags: [settings]
+      summary: List secret names
+      responses:
+        "200":
+          description: OK
+  /api/v1/secrets/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [settings]
+      summary: Store a secret value in the age vault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value:
+                  type: string
+      responses:
+        "204":
+          description: Stored
+  /api/v1/secrets/resolve:
+    post:
+      tags: [settings]
+      summary: Resolve a secret:// reference for the signed-in admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref]
+              properties:
+                ref:
+                  type: string
+      responses:
+        "200":
+          description: Value
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: order_session
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    Device:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        type: {type: string}
+        manufacturer: {type: string}
+        model: {type: string}
+        serial_number: {type: string}
+        imei: {type: string}
+        mac_addresses:
+          type: array
+          items: {type: string}
+        other_identifiers:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              value: {type: string}
+        purchase_date: {type: string, description: "YYYY-MM-DD"}
+        price: {type: string}
+        currency: {type: string}
+        vendor: {type: string}
+        warranty_end: {type: string}
+        insurance_provider: {type: string}
+        policy_number: {type: string, description: "Plain text or secret://name"}
+        insurance_end: {type: string}
+        notes: {type: string}
+    Dataset:
+      type: object
+      required: [name, device_id, path]
+      properties:
+        name: {type: string}
+        device_id: {type: string}
+        path: {type: string}
+        importance: {type: string, enum: [critical, high, normal, low]}
+    Copy:
+      type: object
+      required: [kind, location]
+      properties:
+        kind: {type: string, enum: [backup, cloud, cold-drive, archive]}
+        location: {type: string}
+        last_verified: {type: string}
+        notes: {type: string}
+    Telemetry:
+      type: object
+      description: Agent report. Missing sensors use available=false rather than an error.
+      properties:
+        hostname: {type: string}
+        os: {type: string}
+        uptime_seconds: {type: integer}
+        serial_number: {type: string}
+        serial_available: {type: boolean}
+        interfaces: {type: array, items: {type: object}}
+        disks: {type: array, items: {type: object}}
+        battery: {type: object}
+        temperatures: {type: array, items: {type: object}}
+        temperatures_available: {type: boolean}
+security:
+  - cookieAuth: []

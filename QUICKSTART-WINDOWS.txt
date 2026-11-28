@@ -1,0 +1,107 @@
+Order 0.1.0 — Windows 10 quickstart
+==================================
+
+This folder contains three console programs:
+
+  orderd.exe         controller and web dashboard
+  order-agent.exe    reports this PC to the controller
+  order-recover.exe  checks and restores a controller self-backup
+
+They are not a Windows service. Leave the console window open while
+they run. Close the window, or press Ctrl+C, to stop them. The
+binaries are unsigned, so SmartScreen may say "Windows protected your
+PC". Choose More info, then Run anyway.
+
+1. Put the three exe files in a folder, for example C:\Order.
+
+2. Double-click orderd.exe, or from Command Prompt:
+
+     orderd.exe
+
+   On first start it creates a data directory. It tries
+   C:\ProgramData\Order. If that folder is not writable it uses
+   order-data next to the exe instead. The window prints the path.
+
+   The default listener is HTTPS on https://127.0.0.1:7443
+   with a self-signed certificate created on first run
+   (cert.pem and key.pem in the data directory).
+
+   Plain HTTP, loopback only, if the certificate warning is in the way:
+
+     orderd.exe --http
+
+   That listens on http://127.0.0.1:7443 and refuses any non-loopback
+   address. Do not put --http on a LAN address.
+
+3. Open the printed URL in a browser.
+   For HTTPS, the browser warns because the certificate is self-signed.
+   Continue past the warning (Chrome: Advanced, then proceed).
+   Trusting cert.pem in the Windows certificate store removes the
+   warning later. It is optional for a single PC.
+
+4. Create the admin account on the setup page. The password must be
+   at least 10 characters and is stored as a bcrypt hash. There is no
+   default password and no login bypass.
+
+   The same account can be created from a prompt before you open the
+   browser. Put the password in a text file (one line) and run:
+
+     orderd.exe init-admin --username admin --password-file C:\Order\admin-pass.txt
+
+5. In the dashboard, open Devices and add this PC, or skip ahead and
+   let the agent create the device from its serial number.
+
+   Warranty or insurance dates that fall within 30 days, or that have
+   already passed, show a warning on the device list.
+
+6. Open Agents and create an enrollment token. The page shows the
+   exact commands. In a second Command Prompt, from the folder that
+   contains order-agent.exe:
+
+     order-agent.exe enroll --server https://127.0.0.1:7443 --token PASTE_TOKEN
+     order-agent.exe run
+
+   Use http://127.0.0.1:7443 instead if you started orderd with --http.
+   enroll saves a credential under %ProgramData%\Order\agent
+   (or agent-data next to the exe). run sends a report about once a
+   minute. Loopback HTTPS accepts the self-signed certificate without
+   an extra flag. A non-loopback server needs --insecure until you
+   install a certificate the PC trusts.
+
+   The device page shows hostname, OS, uptime, network interfaces,
+   disks, battery, temperatures, BIOS serial, and last seen. A missing
+   sensor is shown as unavailable. Desktops usually have no battery.
+
+7. Open Datasets. Record a path and any copies you already have
+   (backup, cloud, cold-drive, archive). The page grades 3-2-1
+   coverage. This version does not run backups. The Kopia hook
+   answers "not implemented".
+
+8. Self-backup, from another prompt while orderd is running or after
+   you stop it. Put a passphrase of at least 12 characters in a file:
+
+     orderd.exe self-backup --output C:\Order\order-backup.age --passphrase-file C:\Order\backup-pass.txt
+
+   Check it, then restore only into an empty folder:
+
+     order-recover.exe verify --bundle C:\Order\order-backup.age --passphrase-file C:\Order\backup-pass.txt
+     order-recover.exe restore --bundle C:\Order\order-backup.age --passphrase-file C:\Order\backup-pass.txt --target C:\Order\restored
+
+   Restore refuses a folder that already contains anything. Start the
+   restored controller with:
+
+     orderd.exe --data-dir C:\Order\restored
+
+   It generates a new TLS certificate. The admin password and the age
+   vault come back with the database.
+
+Deletes stay off until Settings enables "destructive operations".
+That switch does not weaken login.
+
+Secrets such as a policy number can be stored as secret://name
+instead of plain text:
+
+  orderd.exe vault-set --name home-policy --value-file C:\Order\policy.txt
+  orderd.exe vault-list
+
+The vault is age-encrypted and is included in the self-backup.
