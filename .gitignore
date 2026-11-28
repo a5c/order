@@ -32,3 +32,13 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Order build output and local data
+/bin/
+/dist/
+internal/webui/dist/
+web/node_modules/
+web/dist/
+*.age
+order-data/
+agent-data/
