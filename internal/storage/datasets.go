@@ -10,22 +10,21 @@ import (
 	"github.com/a5c/order/internal/registry"
 )
 
+const datasetSelect = `SELECT id, origin_controller_id, device_id, name, path, importance, repository_id, backup_time, created_at, updated_at FROM datasets`
+
 func (s *Store) CreateDataset(ctx context.Context, d registry.Dataset) (registry.Dataset, error) {
 	if err := registry.ValidateDataset(&d); err != nil {
 		return registry.Dataset{}, err
 	}
-	if _, err := s.GetDevice(ctx, d.DeviceID); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return registry.Dataset{}, fmt.Errorf("%w: device does not exist", registry.ErrInvalid)
-		}
+	if err := s.datasetRefs(ctx, d); err != nil {
 		return registry.Dataset{}, err
 	}
 	d.ID = id.New()
 	d.OriginControllerID = s.controllerID
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		ts := now()
-		_, err := tx.ExecContext(ctx, `INSERT INTO datasets (id, origin_controller_id, device_id, name, path, importance, created_at, updated_at)
-			VALUES (?,?,?,?,?,?,?,?)`, d.ID, d.OriginControllerID, d.DeviceID, d.Name, d.Path, d.Importance, ts, ts)
+		_, err := tx.ExecContext(ctx, `INSERT INTO datasets (id, origin_controller_id, device_id, name, path, importance, repository_id, backup_time, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?)`, d.ID, d.OriginControllerID, d.DeviceID, d.Name, d.Path, d.Importance, d.RepositoryID, d.BackupTime, ts, ts)
 		if err != nil {
 			return err
 		}
@@ -44,15 +43,12 @@ func (s *Store) UpdateDataset(ctx context.Context, d registry.Dataset) (registry
 	if err := registry.ValidateDataset(&d); err != nil {
 		return registry.Dataset{}, err
 	}
-	if _, err := s.GetDevice(ctx, d.DeviceID); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return registry.Dataset{}, fmt.Errorf("%w: device does not exist", registry.ErrInvalid)
-		}
+	if err := s.datasetRefs(ctx, d); err != nil {
 		return registry.Dataset{}, err
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE datasets SET device_id=?, name=?, path=?, importance=?, updated_at=? WHERE id=?`,
-			d.DeviceID, d.Name, d.Path, d.Importance, now(), d.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE datasets SET device_id=?, name=?, path=?, importance=?, repository_id=?, backup_time=?, updated_at=? WHERE id=?`,
+			d.DeviceID, d.Name, d.Path, d.Importance, d.RepositoryID, d.BackupTime, now(), d.ID)
 		if err != nil {
 			return err
 		}
@@ -69,7 +65,7 @@ func (s *Store) UpdateDataset(ctx context.Context, d registry.Dataset) (registry
 }
 
 func (s *Store) GetDataset(ctx context.Context, id string) (registry.Dataset, error) {
-	d, err := scanDataset(s.db.QueryRowContext(ctx, `SELECT id, origin_controller_id, device_id, name, path, importance, created_at, updated_at FROM datasets WHERE id=?`, id))
+	d, err := scanDataset(s.db.QueryRowContext(ctx, datasetSelect+` WHERE id=?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return registry.Dataset{}, ErrNotFound
 	}
@@ -77,7 +73,7 @@ func (s *Store) GetDataset(ctx context.Context, id string) (registry.Dataset, er
 }
 
 func (s *Store) ListDatasets(ctx context.Context) ([]registry.Dataset, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, origin_controller_id, device_id, name, path, importance, created_at, updated_at FROM datasets ORDER BY name COLLATE NOCASE, id`)
+	rows, err := s.db.QueryContext(ctx, datasetSelect+` ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +94,7 @@ func (s *Store) DeleteDataset(ctx context.Context, id string) error {
 		return err
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		d, err := scanDataset(tx.QueryRowContext(ctx, `SELECT id, origin_controller_id, device_id, name, path, importance, created_at, updated_at FROM datasets WHERE id=?`, id))
+		d, err := scanDataset(tx.QueryRowContext(ctx, datasetSelect+` WHERE id=?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -116,6 +112,12 @@ func (s *Store) DeleteDataset(ctx context.Context, id string) error {
 			if err := s.log(ctx, tx, "dataset_copy", c.ID, "delete", map[string]string{"id": c.ID, "dataset_id": c.DatasetID, "kind": c.Kind}); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM snapshots WHERE dataset_id=?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE dataset_id=?`, id); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM datasets WHERE id=?`, id); err != nil {
 			return err
@@ -236,7 +238,7 @@ func listCopiesTx(ctx context.Context, tx *sql.Tx, datasetID string) ([]registry
 func scanDataset(row scanner) (registry.Dataset, error) {
 	var d registry.Dataset
 	var created, updated string
-	err := row.Scan(&d.ID, &d.OriginControllerID, &d.DeviceID, &d.Name, &d.Path, &d.Importance, &created, &updated)
+	err := row.Scan(&d.ID, &d.OriginControllerID, &d.DeviceID, &d.Name, &d.Path, &d.Importance, &d.RepositoryID, &d.BackupTime, &created, &updated)
 	if err != nil {
 		return registry.Dataset{}, err
 	}

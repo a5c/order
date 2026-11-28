@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/a5c/order/internal/coverage"
-	"github.com/a5c/order/internal/engine"
 	"github.com/a5c/order/internal/registry"
+	"github.com/a5c/order/internal/storage"
 )
 
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
@@ -85,9 +85,11 @@ func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 type datasetView struct {
-	Dataset registry.Dataset `json:"dataset"`
-	Copies  []registry.Copy  `json:"copies"`
-	Grade   coverage.Grade   `json:"grade"`
+	Dataset   registry.Dataset         `json:"dataset"`
+	Copies    []registry.Copy          `json:"copies"`
+	Grade     coverage.Grade           `json:"grade"`
+	Snapshots []storage.SnapshotRecord `json:"snapshots"`
+	Jobs      []storage.Job            `json:"jobs"`
 }
 
 func (s *Server) datasetView(r *http.Request, d registry.Dataset) (datasetView, error) {
@@ -99,7 +101,15 @@ func (s *Server) datasetView(r *http.Request, d registry.Dataset) (datasetView, 
 	for i, c := range copies {
 		kinds[i] = c.Kind
 	}
-	return datasetView{Dataset: d, Copies: copies, Grade: coverage.GradeCopies(kinds)}, nil
+	snaps, err := s.Store.ListSnapshots(r.Context(), d.ID)
+	if err != nil {
+		return datasetView{}, err
+	}
+	jobs, err := s.Store.ListJobs(r.Context(), d.ID)
+	if err != nil {
+		return datasetView{}, err
+	}
+	return datasetView{Dataset: d, Copies: copies, Grade: coverage.GradeCopies(kinds), Snapshots: snaps, Jobs: jobs}, nil
 }
 
 func (s *Server) listDatasets(w http.ResponseWriter, r *http.Request) {
@@ -220,15 +230,5 @@ func (s *Server) deleteCopy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) snapshotDataset(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Store.GetDataset(r.Context(), r.PathValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	_, err = s.Engine.Snapshot(r.Context(), engine.DatasetRef{ID: d.ID, Name: d.Name, DeviceID: d.DeviceID, Path: d.Path})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	s.enqueue(w, r, storage.JobBackup)
 }

@@ -95,7 +95,15 @@ The grade needs 3 copies, 2 media, and at least one offsite copy.
 | 1 | `at-risk` |
 | 0 | `unprotected` |
 
-`POST /api/v1/datasets/{id}/snapshot` calls `internal/engine.Interface`. The Kopia adapter returns "not implemented". Recording a copy by hand is the v0.1 path.
+## Backups (v0.2)
+
+The controller queues jobs. The agent that is linked to the dataset's device claims a job with a 60-second lease, runs Kopia 0.23.1 locally, and posts progress and a terminal status. Heartbeats extend the lease. If the lease expires, the job is queued again until three attempts, then failed. Progress is not written to the change log; enqueue and completion are.
+
+A repository is a Kopia filesystem path the agent can write (local folder, external drive, or UNC share) plus a password stored as `secret://kopia-<id>` in the age vault. The password is included only in the claim response. SFTP is not implemented. The agent looks for `kopia` / `kopia.exe` next to itself, then on `PATH`, then at `--kopia`. The version string must be `0.23.1`.
+
+`Back up now` creates a snapshot. `Verify` runs `kopia snapshot verify` (5% of files downloaded, plus the structural check). `Restore` restores into a missing or empty directory and refuses any other target, including when destructive operations are enabled. A successful backup inserts a `backup` copy at `kopia://<name> <path>`. A successful verify sets that copy's last-verified date. The 3-2-1 grade is computed from the copy list, so it updates on the next read.
+
+`backup_time` on a dataset (`HH:MM`, controller local time) queues at most one successful backup per local day while the controller is running. The agent still has to be running to claim it.
 
 ## Agent telemetry
 
@@ -157,7 +165,7 @@ No network sync, lease, or witness is implemented.
 
 ## Roadmap
 
-1. **Kopia backups and verification.** Implement `internal/engine.Interface` for pinned Kopia: snapshot a dataset, record a `backup` copy, and store a verification result. Restore drills stay out until the snapshot path is dull.
+1. **Kopia backups and verification.** Done in v0.2 for filesystem repositories, manual backup, verify, and restore to an empty folder. Still open: SFTP and other storage backends, retention editing, and pruning.
 2. **MCP server and scoped tokens.** An MCP server beside the REST API, with tokens that can read the catalog without being allowed to enable destructive operations or read vault values.
 3. **Secondary controller sync.** Tailscale/WireGuard transport, watermark pull of `change_log`, and a primary-only gate for deletes that already exists in the schema.
 4. **Cold and archive planning.** Turn the hand-entered `cold-drive` and `archive` copies into a schedule: where the drive is, when it was written, when it should be read back.

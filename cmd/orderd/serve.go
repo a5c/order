@@ -125,6 +125,23 @@ func serve(args []string) error {
 	}
 	log.Printf("destructive operations: disabled until an admin enables them")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() {
+		tick := time.NewTicker(15 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-tick.C:
+				if _, _, err := st.ExpireLeases(context.Background(), now); err != nil {
+					log.Printf("expire job leases: %v", err)
+				}
+				if _, err := st.EnqueueDueBackups(context.Background(), now); err != nil {
+					log.Printf("schedule backups: %v", err)
+				}
+			}
+		}
+	}()
 	defer stop()
 	select {
 	case <-ctx.Done():

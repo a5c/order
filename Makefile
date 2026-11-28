@@ -1,6 +1,7 @@
-.PHONY: check web fmt vet test build build-windows clean
+.PHONY: check web fmt vet test build build-windows clean kopia
 
 WEB_DIST := internal/webui/dist
+KOPIA_BIN := $(CURDIR)/bin/kopia
 
 web:
 	cd web && npm ci && npm run build
@@ -17,8 +18,13 @@ fmt:
 vet:
 	go vet ./...
 
-test:
-	go test ./...
+kopia: bin/kopia
+
+bin/kopia:
+	bash scripts/fetch-kopia.sh linux bin/kopia
+
+test: bin/kopia
+	ORDER_REQUIRE_KOPIA=1 KOPIA_BIN=$(KOPIA_BIN) go test ./...
 
 build:
 	mkdir -p bin

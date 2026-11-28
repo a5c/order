@@ -10,7 +10,8 @@ The product, data model, and the primary/secondary plan are in [SPEC.md](SPEC.md
 - First run creates an admin, either on the setup page or with `orderd init-admin`. Passwords are bcrypt. Sessions are cookies. There is no login bypass.
 - The registry stores a device's name, type, manufacturer, model, serial, IMEI, MAC addresses, other identifiers, purchase, warranty, and insurance. Warranty or insurance ending within 30 days is flagged. Dates already past are flagged too.
 - `order-agent enroll` takes a one-time token. `order-agent run` reports hostname, OS, uptime, interfaces, disks, battery, temperatures, and BIOS serial. Missing sensors are shown as unavailable. The agent links to a device with the same serial, or creates one.
-- Datasets have a path, an importance, and recorded copies (`backup`, `cloud`, `cold-drive`, `archive`). Each dataset gets a 3-2-1 grade. Nothing runs a backup yet. `POST /api/v1/datasets/{id}/snapshot` returns 501 and the Kopia interface is in `internal/engine`.
+- Datasets have a path, an importance, and recorded copies (`backup`, `cloud`, `cold-drive`, `archive`). Each dataset gets a 3-2-1 grade.
+- Kopia 0.23.1 filesystem repositories: save a folder and a password (age vault), point a dataset at it, and click Back up now. The agent claims the job, runs `kopia`, and streams progress. Verify and Restore are on the same card. Restore into a non-empty folder is refused. A successful backup records a `backup` copy; a successful verify sets its last-verified date. An optional daily time queues one backup per day.
 - `orderd self-backup` writes an age-encrypted bundle: SQLite online backup, config, vault, and a SHA-256 manifest. `order-recover verify` checks it. `order-recover restore --target` restores into an empty directory and refuses any other target.
 - Deletes are off until an admin enables them. The OpenAPI document is `GET /api/v1/openapi.yaml`.
 

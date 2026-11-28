@@ -148,9 +148,10 @@ func TestAPIFlow(t *testing.T) {
 	if view["grade"].(map[string]any)["code"] != "3-2-1" {
 		t.Fatalf("grade %#v", view["grade"])
 	}
-	res = do(t, c, http.MethodPost, ts.URL+"/api/v1/datasets/"+dsid+"/snapshot", nil, true)
-	if res.StatusCode != http.StatusNotImplemented {
-		t.Fatalf("snapshot %d", res.StatusCode)
+	res = do(t, c, http.MethodPost, ts.URL+"/api/v1/datasets/"+dsid+"/backup", nil, true)
+	if res.StatusCode != http.StatusBadRequest {
+		b, _ := io.ReadAll(res.Body)
+		t.Fatalf("backup without repository %d %s", res.StatusCode, b)
 	}
 	decode(t, res, nil)
 

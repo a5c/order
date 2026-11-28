@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/a5c/order/internal/auth"
-	"github.com/a5c/order/internal/engine"
-	"github.com/a5c/order/internal/engine/kopia"
 	"github.com/a5c/order/internal/registry"
 	"github.com/a5c/order/internal/secrets"
 	"github.com/a5c/order/internal/storage"
@@ -33,14 +31,10 @@ type Server struct {
 	Version      string
 	TLS          bool
 	SecureCookie bool
-	Engine       engine.Interface
 }
 
 // Handler is the API mux with security headers.
 func (s *Server) Handler() http.Handler {
-	if s.Engine == nil {
-		s.Engine = kopia.Engine{}
-	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", s.health)
 	mux.HandleFunc("GET /api/v1/meta", s.meta)
@@ -63,6 +57,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/datasets/{id}", s.withUser(s.deleteDataset, true))
 	mux.HandleFunc("POST /api/v1/datasets/{id}/copies", s.withUser(s.createCopy, true))
 	mux.HandleFunc("POST /api/v1/datasets/{id}/snapshot", s.withUser(s.snapshotDataset, true))
+	mux.HandleFunc("POST /api/v1/datasets/{id}/backup", s.withUser(s.enqueueBackup, true))
+	mux.HandleFunc("POST /api/v1/datasets/{id}/verify", s.withUser(s.enqueueVerify, true))
+	mux.HandleFunc("POST /api/v1/datasets/{id}/restore", s.withUser(s.enqueueRestore, true))
+	mux.HandleFunc("GET /api/v1/repositories", s.withUser(s.listRepositories, false))
+	mux.HandleFunc("POST /api/v1/repositories", s.withUser(s.createRepository, true))
+	mux.HandleFunc("GET /api/v1/jobs/{id}", s.withUser(s.getJob, false))
 	mux.HandleFunc("PUT /api/v1/copies/{id}", s.withUser(s.updateCopy, true))
 	mux.HandleFunc("DELETE /api/v1/copies/{id}", s.withUser(s.deleteCopy, true))
 
@@ -70,6 +70,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/agents", s.withUser(s.listAgents, false))
 	mux.HandleFunc("POST /api/v1/agent/enroll", s.enroll)
 	mux.HandleFunc("POST /api/v1/agent/report", s.report)
+	mux.HandleFunc("POST /api/v1/agent/jobs/claim", s.claimJob)
+	mux.HandleFunc("POST /api/v1/agent/jobs/{id}/progress", s.jobProgress)
+	mux.HandleFunc("POST /api/v1/agent/jobs/{id}/complete", s.jobComplete)
 
 	mux.HandleFunc("GET /api/v1/settings", s.withUser(s.getSettings, false))
 	mux.HandleFunc("PUT /api/v1/settings", s.withUser(s.putSettings, true))
@@ -227,8 +230,6 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, storage.ErrConflict), errors.Is(err, storage.ErrSetupExists):
 		writeErr(w, http.StatusConflict, err.Error())
-	case errors.Is(err, engine.ErrNotImplemented):
-		writeErr(w, http.StatusNotImplemented, err.Error())
 	default:
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		writeErr(w, http.StatusInternalServerError, "internal error")

@@ -110,7 +110,7 @@ textarea { min-height: 5rem; resize: vertical; }
 
 .muted { color: #767676; }
 .actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
-pre.token {
+pre.token, pre.log {
   background: #1b1c1d;
   color: #fff;
   padding: 0.75rem 0.9rem;
@@ -118,6 +118,7 @@ pre.token {
   overflow: auto;
   font-size: 0.85rem;
 }
+pre.log { max-height: 9rem; white-space: pre-wrap; }
 .auth {
   max-width: 420px;
   margin: 8vh auto;

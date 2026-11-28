@@ -28,7 +28,7 @@ func TestOpenWALAndChangelogImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.JournalMode != "wal" || !h.ForeignKeys || h.SchemaVersion != 1 || h.Role != "primary" || h.ControllerID == "" {
+	if h.JournalMode != "wal" || !h.ForeignKeys || h.SchemaVersion != 2 || h.Role != "primary" || h.ControllerID == "" {
 		t.Fatalf("health %+v", h)
 	}
 	var n int
